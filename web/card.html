@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Jot</title>
+    <link rel="stylesheet" href="/apps/jot/style.css" />
+    <script src="/session.js"></script>
+    <script type="module" src="/apps/jot/card.js"></script>
+  </head>
+  <body class="card">
+    <header>
+      <a href="/apps/jot">Jot</a
+      ><button id="add" title="New quick note" aria-label="New quick note">+</button>
+    </header>
+    <textarea id="quick" aria-label="Quick note" placeholder="New note…"></textarea>
+    <div role="status" id="status"></div>
+  </body>
+</html>

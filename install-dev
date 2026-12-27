@@ -1,0 +1,9 @@
+#!/bin/bash
+set -eu
+cd "$(dirname "$0")"
+mount=${1:?Pass the absolute path of your mounted jot desk}
+if [[ "$mount" != /* || "$(basename "$mount")" != jot || ! -f "$mount/sys.kelvin" ]]; then
+  echo "Expected a mounted jot desk with sys.kelvin" >&2
+  exit 1
+fi
+rsync -rc --exclude '.DS_Store' app lib mar sur web desk.bill desk.docket-0 sys.kelvin urbit.txt "$mount/"

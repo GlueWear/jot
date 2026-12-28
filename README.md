@@ -31,8 +31,15 @@ and [Starscape](https://github.com/GlueWear/starscape) adds a quick-entry card.
 - Use **Undo** or **⌘Z** / **Ctrl+Z** during an editing session.
 - On a phone, swipe left on a note for **Share** and **Delete**. Swipe
   right to close the actions. Jot asks before deleting a note.
-- In Starscape, type directly into the Jot card. It autosaves too.
-  Press **+** on the card to start the next note.
+- Resize the Jot window to switch between the desktop layout, mobile
+  layout and quick entry. An open note stays in the editor. Shrinking
+  the notes list to quick entry starts a blank draft.
+- On a 2×2 or 3×2 Starscape card, click **Title** or **Start writing…**
+  to begin. Return moves from the title to the body. Leave the title
+  blank and the notes list uses the first line of text. Jot autosaves
+  both fields as one Markdown note.
+- Starting at 2×3, taller cards show the notes list, search and editor.
+  Press **+** in the list or editor to start another note.
 
 ## Share or export
 
@@ -45,8 +52,10 @@ the note in the root of that notebook.
 
 **Everyone who can read the notebook can see the note and future edits.**
 Changes made in Tlon appear in Jot, and changes made in Jot go back to
-the notebook. **Remove from Jot** removes the link on your ship.
-The shared note stays in Tlon.
+the notebook. **Delete everywhere** permanently deletes a shared note
+from Jot and the Tlon notebook for everyone. Deleting it in Tlon
+also removes it from Jot on sync. If Jot can’t confirm deletion or
+you have unsaved edits, it keeps the entry for recovery.
 
 ## How it works
 

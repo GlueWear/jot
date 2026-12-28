@@ -47,8 +47,7 @@ main {
   height: 100%;
 }
 aside,
-article,
-.card {
+article {
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -79,7 +78,6 @@ h2 {
   margin: 0;
 }
 button,
-textarea,
 input,
 select {
   font: inherit;
@@ -206,15 +204,6 @@ nav {
 #remove:hover:enabled {
   color: var(--warn);
 }
-textarea {
-  resize: none;
-  outline: none;
-  flex: 1;
-  min-height: 0;
-  width: 100%;
-  caret-color: var(--accent);
-}
-textarea::placeholder,
 input::placeholder {
   color: var(--soft);
   opacity: 1;
@@ -402,26 +391,6 @@ footer {
 #confirm:hover,
 #share-note:hover:enabled {
   filter: brightness(1.1);
-}
-.card {
-  padding: 9px 14px 12px;
-}
-.card header {
-  padding: 0;
-  height: 32px;
-}
-.card a {
-  color: inherit;
-  text-decoration: none;
-  font-weight: 650;
-}
-.card textarea {
-  margin-top: 5px;
-  line-height: 1.5;
-}
-.card #status {
-  padding: 0;
-  font-size: 12px;
 }
 @media (max-width: 540px) {
   main {
@@ -646,27 +615,358 @@ footer {
     font-size: 16px;
   }
 }
-@media (max-height: 110px) {
-  .card {
-    flex-direction: row;
-    gap: 6px;
-    padding: 8px;
+
+#finding {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px;
+  margin: 5px 0;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: var(--soft);
+}
+#finding:not(.waiting) .busy {
+  display: none;
+}
+@media (max-width: 540px) {
+  #finding {
+    min-height: 44px;
+    font-size: 16px;
   }
-  .card header {
+}
+
+/* Starscape's busy indicator, from available.css. */
+.busy {
+  --ss-spokes: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' stroke='black' stroke-width='1.8' stroke-linecap='round'%3E%3Cpath d='M10 2.5v3.5'/%3E%3Cpath d='M10 2.5v3.5' transform='rotate(-45 10 10)' opacity='.82'/%3E%3Cpath d='M10 2.5v3.5' transform='rotate(-90 10 10)' opacity='.66'/%3E%3Cpath d='M10 2.5v3.5' transform='rotate(-135 10 10)' opacity='.52'/%3E%3Cpath d='M10 2.5v3.5' transform='rotate(-180 10 10)' opacity='.4'/%3E%3Cpath d='M10 2.5v3.5' transform='rotate(-225 10 10)' opacity='.3'/%3E%3Cpath d='M10 2.5v3.5' transform='rotate(-270 10 10)' opacity='.22'/%3E%3Cpath d='M10 2.5v3.5' transform='rotate(-315 10 10)' opacity='.16'/%3E%3C/svg%3E");
+  display: inline-block;
+  flex: none;
+  width: 1em;
+  height: 1em;
+  vertical-align: -0.15em;
+  background: currentColor;
+  -webkit-mask: var(--ss-spokes) center / contain no-repeat;
+  mask: var(--ss-spokes) center / contain no-repeat;
+  animation: ss-turn 0.8s steps(8) infinite;
+}
+@keyframes ss-turn {
+  to {
+    transform: rotate(1turn);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .busy {
+    animation-duration: 2.4s;
+  }
+}
+
+body:not(.compact) #quick-shared {
+  display: none;
+}
+.compact main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  padding: 6px 14px 10px;
+}
+.compact main aside {
+  display: contents;
+}
+.compact aside header {
+  grid-row: 1;
+  height: 36px;
+  padding: 0;
+  margin-right: -6px;
+  gap: 4px;
+}
+.compact header h1 {
+  font-size: 15px;
+  letter-spacing: -0.25px;
+  font-weight: 650;
+}
+.compact #add {
+  width: 36px;
+  min-width: 36px;
+  min-height: 36px;
+  font-size: 25px;
+  padding: 0;
+}
+.compact #quick-shared {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--soft);
+}
+.compact nav,
+.compact .search {
+  display: none;
+}
+.compact main article {
+  display: flex;
+  grid-row: 2;
+  height: auto;
+}
+#quick-title {
+  flex: none;
+  width: 100%;
+  min-height: 1.35em;
+  max-height: 48%;
+  field-sizing: content;
+  resize: none;
+  border: none;
+  outline: none;
+  padding: 0;
+  margin: 4px 0 0;
+  color: inherit;
+  background: transparent;
+  caret-color: var(--accent);
+  font: inherit;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.35;
+  letter-spacing: -0.45px;
+  scrollbar-width: thin;
+}
+#quick-title::placeholder {
+  color: var(--soft);
+  opacity: 1;
+}
+.compact #editor,
+.compact #editor:empty {
+  padding: 0;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.5;
+  letter-spacing: normal;
+}
+.compact #status {
+  padding: 0;
+  font-size: 12px;
+}
+.compact #list {
+  display: none;
+}
+#editor-add {
+  display: none;
+}
+@media (max-width: 540px) {
+  #editor-add {
+    display: flex;
+    font: 26px/1 system-ui;
+  }
+}
+@media (max-width: 335px), (max-width: 540px) and (max-height: 315px) {
+  body:not(.compact) aside header {
+    height: 42px;
+    padding: 0 4px 0 12px;
+  }
+  body:not(.compact) aside h1 {
+    font-size: 20px;
+    letter-spacing: -0.5px;
+  }
+  body:not(.compact) #add {
+    font-size: 26px;
+    width: 38px;
+    height: 38px;
+  }
+  body .search {
+    margin: 0 9px 5px;
+    min-height: 32px;
+    padding: 4px 7px;
+    gap: 5px;
+    border-radius: 9px;
+  }
+  body .search svg {
+    width: 15px;
+    height: 15px;
+  }
+  body #search {
+    font-size: 14px;
+  }
+  body .entry::after {
+    left: 12px;
+  }
+  body #list .note {
+    min-height: 56px;
+    padding: 7px 12px;
+    font-size: 15px;
+    column-gap: 6px;
+  }
+  body #list .note span {
+    font-size: 13px;
+    margin: 0;
+  }
+  body #list .note time {
+    font-size: 11px;
+  }
+  body #list p {
+    font-size: 14px;
+    padding: 8px 12px;
+  }
+  body nav {
+    height: 42px;
+    gap: 0;
+    padding: 0 3px;
+  }
+  body nav button {
+    min-width: 36px;
+    min-height: 40px;
+  }
+  body nav svg {
+    width: 20px;
+    height: 20px;
+  }
+  body #back {
+    font-size: 0;
+    padding: 0;
+  }
+  body:not(.compact) #editor {
+    padding: 10px 12px;
+    font-size: 15px;
+    line-height: 1.5;
+  }
+  body:not(.compact) #editor strong,
+  body:not(.compact) #editor:empty {
+    font-size: 20px;
+  }
+  body dialog {
+    padding: 12px;
+    font-size: 13px;
+  }
+  body dialog h2 {
+    font-size: 17px;
+  }
+  body dialog button,
+  body select,
+  body #finding {
+    font-size: 13px;
+    min-height: 34px;
+  }
+  body dialog p,
+  body #consequence {
+    margin: 6px 0 10px;
+  }
+  body dialog footer {
+    flex-wrap: wrap;
+    gap: 3px;
+  }
+  body .dialog-heading img {
+    width: 24px;
+    height: 24px;
+  }
+  body #export {
+    flex-basis: auto;
+  }
+  body #message:empty {
+    display: none;
+  }
+  body #notebooks label {
+    display: block;
+    font-size: 0;
+  }
+  body #notebooks select {
+    font-size: 13px;
+    padding: 4px;
+  }
+  body #notebooks p {
+    font-size: 12px;
+    line-height: 1.35;
+    margin: 4px 0;
+  }
+  body #consequence {
+    font-size: 12px;
+    line-height: 1.35;
+  }
+  body dialog {
+    max-height: 96dvh;
+  }
+  body #picker footer {
+    gap: 0;
+  }
+}
+@media (max-width: 230px) {
+  body nav {
+    padding: 0;
+    flex-wrap: wrap;
+    height: auto;
+  }
+  body nav button {
+    flex: 1;
+    min-width: 0;
+  }
+  body #shared {
     order: 1;
+    flex-basis: 100%;
+    text-align: center;
+    font-size: 11px;
+    padding: 0 5px 4px;
   }
-  .card a {
+  body #list .note time {
+    display: none;
+  }
+  body #list .note b {
+    grid-column: 1/-1;
+  }
+  body .entry {
+    --actions: 112px;
+  }
+  body #actions button {
+    font-size: 11px;
+    gap: 1px;
+  }
+  body #actions svg {
+    width: 18px;
+    height: 18px;
+  }
+  body dialog {
+    width: 96vw;
+    max-width: 96vw;
+    max-height: 96dvh;
+    padding: 9px;
+  }
+  body dialog h2 {
+    font-size: 15px;
+  }
+  body #confirmation footer button {
+    width: 100%;
+  }
+  body #picker footer button {
+    font-size: 12px;
+    padding-inline: 4px;
+    flex-grow: 1;
+  }
+  body #export {
+    flex-basis: 100%;
+    justify-content: center;
+    margin: 0;
+  }
+}
+@media (max-height: 110px) {
+  .compact main {
+    padding: 6px 10px;
+    grid-template-rows: minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .compact main article {
+    grid-area: 1 / 1;
+  }
+  .compact aside header {
+    grid-area: 1 / 2;
+  }
+  .compact header h1 {
     display: none;
   }
 }
-@media (max-width: 110px) {
-  .card {
+@media (max-width: 140px) {
+  .compact main {
     padding: 6px;
   }
-  .card header {
-    gap: 0;
+  .compact #quick-title {
+    font-size: 16px;
   }
-  .card textarea {
-    font-size: 13px;
+  .compact #editor:empty {
+    font-size: 12px;
+  }
+  .compact header h1:has(+ #quick-shared:not([hidden])) {
+    display: none;
   }
 }

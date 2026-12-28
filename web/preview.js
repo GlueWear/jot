@@ -81,16 +81,17 @@ function lineNodes(line, first) {
   return row
 }
 
-export function preview(text) {
+export function preview(text, withTitle = true) {
   const ink = document.createDocumentFragment()
   const lines = text.split('\n')
   for (let i = 0; i < lines.length; i++) {
     if (i) ink.append('\n')
     const line = lines[i]
     if (!line) continue
-    const fence = i && line.match(/^ {0,3}(`{3,}|~{3,})/)
+    const first = withTitle && i === 0
+    const fence = !first && line.match(/^ {0,3}(`{3,}|~{3,})/)
     if (!fence) {
-      ink.append(lineNodes(line, i === 0))
+      ink.append(lineNodes(line, first))
       continue
     }
     const closes = new RegExp('^ {0,3}' + fence[1][0] + '{' + fence[1].length + ',}\\s*$')

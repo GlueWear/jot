@@ -5,6 +5,7 @@ import {
   data,
   request,
   command,
+  isDeletion,
   requestId,
   extract,
   write,
@@ -13,7 +14,7 @@ import {
   flush,
   title,
   split,
-  url,
+  fetchShared,
   full,
   recover,
   forget,
@@ -31,6 +32,31 @@ const editor = $('editor'),
   search = $('search')
 const main = document.querySelector('main'),
   picker = $('picker')
+const card = document.body.classList.contains('card')
+const compact = matchMedia(
+  card
+    ? '(max-width: 150px), (max-height: 230px)'
+    : '(max-width: 150px), (max-width: 540px) and (max-height: 230px)',
+)
+const quickTitle = $('quick-title')
+
+// Keep the insertion point in Jot while Starscape's resize grip tracks the pointer.
+const frameWindow = window.frameElement?.closest('.window-body')?.closest('.window')
+if (frameWindow) {
+  const keepFocus = (event) => {
+    if (
+      event.target.matches('.grip') &&
+      document.hasFocus() &&
+      (document.activeElement === editor || document.activeElement === quickTitle)
+    )
+      event.preventDefault()
+  }
+  addEventListener('pageshow', () => frameWindow.addEventListener('mousedown', keepFocus))
+  addEventListener('pagehide', () => frameWindow.removeEventListener('mousedown', keepFocus))
+}
+
+let quick = compact.matches
+const editorText = (text) => (quick ? split(text).body : text)
 const notes = new Map()
 let current = draft(),
   ready = false,
@@ -48,7 +74,7 @@ const create = (tag, text) => {
 }
 
 function highlight(text, caret) {
-  editor.replaceChildren(preview(text))
+  editor.replaceChildren(preview(text, !quick))
   if (caret == null) return
   const walker = document.createTreeWalker(editor, NodeFilter.SHOW_TEXT)
   while (walker.nextNode()) {
@@ -91,7 +117,7 @@ function ask(question, consequence, label, destructive = false) {
 
 const mobile = matchMedia('(max-width: 540px)')
 const canShare = (n) => ready && !n.busy && !n.pending && !n.missing && !!n.text.trim()
-const canRemove = (n) => ready && !n.busy && !n.pending && n.token !== 'new'
+const canRemove = (n) => ready && !n.busy && !n.pending && !n.missing && n.token !== 'new'
 const shortTime = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' })
 const shortDate = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' })
 const closeActions = swipeActions(list, $('actions'), (row) => {
@@ -100,13 +126,20 @@ const closeActions = swipeActions(list, $('actions'), (row) => {
     removeButton = $('row-remove')
   shareButton.disabled = !row.canShare
   removeButton.disabled = !row.canRemove
-  removeButton.querySelector('span').textContent = n.ref ? 'Remove' : 'Delete'
   shareButton.onclick = () => share(n)
   removeButton.onclick = () => remove(n)
 })
-mobile.addEventListener('change', rows)
+mobile.addEventListener('change', () => {
+  if (mobile.matches && current.text && !quick) main.classList.add('editing')
+  rows()
+})
 
 function rows() {
+  if (quick) {
+    closeActions()
+    list.replaceChildren()
+    return
+  }
   const query = search.value.trim().toLowerCase()
   const entries = []
   const today = new Date().toDateString()
@@ -121,10 +154,11 @@ function rows() {
       const format = date.toDateString() === today ? shortTime : shortDate
       row.append(create('time', format.format(date)))
     }
-    row.append(create('b', n.missing ? 'Unavailable' : title(n.text)))
+    const display = n.text.trimStart()
+    row.append(create('b', n.missing ? 'Unavailable' : title(display)))
     const detail = n.ref
       ? 'Shared · ' + n.ref.label
-      : n.text
+      : display
           .split('\n')
           .slice(1)
           .find((line) => line.trim())
@@ -169,11 +203,20 @@ function rows() {
 function render() {
   rows()
   const n = current
-  const locked = !ready || n.busy || n.pending || n.missing
-  const mode = locked ? 'false' : 'plaintext-only'
-  if (editor.contentEditable !== mode || editor.textContent !== n.text) {
+  const locked = !ready || n.busy || n.pending || n.missing || (n.deleted && !n.dirty)
+  // Starscape identifies typing targets via [contenteditable="true"].
+  const mode = locked ? 'false' : card ? 'true' : 'plaintext-only'
+  if (quick) {
+    const first = n.text.split('\n', 1)[0]
+    if (quickTitle.value !== first) quickTitle.value = first
+    quickTitle.disabled = !!locked
+    $('quick-shared').hidden = !n.ref
+    $('quick-shared').title = n.ref?.label || ''
+  }
+  const text = editorText(n.text)
+  if (editor.contentEditable !== mode || editor.textContent !== text) {
     editor.contentEditable = mode
-    highlight(n.text)
+    highlight(text)
     if (locked) for (const box of editor.querySelectorAll('.task input')) box.disabled = true
   }
   $('undo').disabled = !!locked || !n.history.length
@@ -182,7 +225,7 @@ function render() {
   $('shared').textContent = n.ref ? 'Shared · ' + n.ref.label : ''
   $('shared').title = $('shared').textContent
   $('remove').disabled = !canRemove(n)
-  $('remove').title = n.ref ? 'Remove from Jot' : 'Delete note'
+  $('remove').title = n.ref ? 'Delete shared note' : 'Delete note'
   $('remove').setAttribute('aria-label', $('remove').title)
   const status = $('status')
   const failed = ordered().find((note) => note.error && note.dirty)
@@ -241,11 +284,12 @@ function openNote(n) {
   main.classList.add('editing')
   render()
   editor.scrollTop = 0
-  editor.focus()
+  if (quick && !n.text) quickTitle.focus()
+  else editor.focus()
 }
-function change(value, caret = value.length) {
+function change(value, caret = editorText(value).length) {
   notes.set(current.key, current)
-  highlight(value, caret)
+  highlight(editorText(value), caret)
   edit(current, value, render)
   list.scrollTop = 0
 }
@@ -258,14 +302,15 @@ function replaceSelection(event, value) {
   const range = getSelection().getRangeAt(0)
   let start = offset(range.startContainer, range.startOffset)
   let end = range.collapsed ? start : offset(range.endContainer, range.endOffset)
+  const source = editorText(current.text)
   if (!value && range.collapsed) {
     const previous = event.inputType === 'deleteContentBackward'
-    const char = graphemes.segment(current.text).containing(previous ? start - 1 : start)
+    const char = graphemes.segment(source).containing(previous ? start - 1 : start)
     if (!char) return
     start = char.index
     end = start + char.segment.length
   }
-  const text = current.text.slice(0, start) + value + current.text.slice(end)
+  const text = source.slice(0, start) + value + source.slice(end)
   record(text, start + value.length, event)
 }
 function copySelection(event) {
@@ -276,6 +321,7 @@ function copySelection(event) {
   if (event.type === 'cut') replaceSelection(event, '')
 }
 editor.oncopy = editor.oncut = copySelection
+if (card) editor.ondrop = (event) => event.preventDefault()
 editor.onpaste = (event) => {
   event.preventDefault()
   const text = event.clipboardData.getData('text/plain')
@@ -293,7 +339,7 @@ editor.onbeforeinput = (event) => {
   else if (event.inputType === 'insertText' && event.data) replaceSelection(event, event.data)
 }
 function readEdit(event) {
-  if (event.isComposing || editor.textContent === current.text) return
+  if (event.isComposing || editor.textContent === editorText(current.text)) return
   const { focusNode, focusOffset } = getSelection()
   record(editor.textContent, offset(focusNode, focusOffset), event)
 }
@@ -301,7 +347,9 @@ editor.oninput = readEdit
 editor.oncompositionend = readEdit
 function record(text, caret, event) {
   const now = Date.now()
+  const inTitle = event.target === quickTitle
   if (
+    current.inTitle !== inTitle ||
     event.inputType !== 'insertText' ||
     now - current.typing > 800 ||
     current.caret + 1 !== caret ||
@@ -312,13 +360,18 @@ function record(text, caret, event) {
   }
   current.typing = event.inputType === 'insertText' ? now : 0
   current.caret = caret
-  change(text, caret)
+  current.inTitle = inTitle
+  if (inTitle) {
+    notes.set(current.key, current)
+    edit(current, text, render)
+  } else change(quick ? quickTitle.value + '\n' + text : text, caret)
 }
 function undo() {
   if ($('undo').disabled) return
   current.typing = 0
-  change(current.history.pop())
-  editor.focus()
+  const inTitle = quick && document.activeElement === quickTitle
+  change(current.history.pop(), inTitle ? null : undefined)
+  if (!inTitle) editor.focus()
 }
 editor.onkeydown = (e) => {
   if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === 'z') {
@@ -327,7 +380,10 @@ editor.onkeydown = (e) => {
   }
 }
 document.addEventListener('selectionchange', () => reveal(editor))
-editor.onfocus = () => reveal(editor)
+editor.onfocus = () => {
+  main.classList.add('editing')
+  reveal(editor)
+}
 editor.onblur = () => {
   reveal(editor)
   if (!current.error) flush(current, render)
@@ -337,8 +393,8 @@ editor.onchange = (event) => {
   if (!box.matches('.task input') || !editor.isContentEditable) return
   const task = box.parentElement
   const pos = offset(task, 0) + task.textContent.indexOf('[') + 1
-  const text =
-    current.text.slice(0, pos) + (box.checked ? 'x' : ' ') + current.text.slice(pos + 1)
+  const source = editorText(current.text)
+  const text = source.slice(0, pos) + (box.checked ? 'x' : ' ') + source.slice(pos + 1)
   record(text, null, event)
 }
 editor.onmousedown = (event) => {
@@ -352,7 +408,7 @@ editor.onclick = (event) => {
     window.open(link.href, '_blank', 'noopener,noreferrer')
 }
 $('undo').onclick = undo
-$('add').onclick = () => {
+$('add').onclick = $('editor-add').onclick = () => {
   search.value = ''
   openNote(draft())
 }
@@ -369,12 +425,16 @@ function preserve(n) {
 }
 $('remove').onclick = () => remove(current)
 async function remove(n) {
-  const name = '“' + title(n.text) + '”'
-  const confirmed = n.ref
+  const name = '“' + title(n.text.trimStart()) + '”'
+  const ref = n.ref
+  const confirmed = ref
     ? await ask(
-        'Remove from Jot?',
-        name + ' will stay in Tlon. Only the link in Jot will be removed.',
-        'Remove from Jot',
+        'Delete shared note?',
+        name +
+          ' will be permanently deleted from Jot and the Tlon notebook “' +
+          ref.label +
+          '” for everyone. This can’t be undone.',
+        'Delete everywhere',
         true,
       )
     : await ask(
@@ -383,29 +443,52 @@ async function remove(n) {
         'Delete',
         true,
       )
-  if (!confirmed || notes.get(n.key) !== n || !canRemove(n)) return
+  if (!confirmed || notes.get(n.key) !== n || n.ref !== ref || !canRemove(n)) return
   n.busy = true
   render()
   try {
     await n.saving
     clearTimeout(n.timer)
     if (n.ref && n.dirty) {
-      n.error = 'Could not sync the last edit. Keep a private copy before removing this link.'
+      n.error = 'Could not sync the last edit. Keep a private copy before deleting.'
       return
     }
-    if (n.token !== 'new') await write(n, null)
+    if (ref && !n.deleted) {
+      await command(
+        ref.flag,
+        { type: 'note', id: ref.id, action: { type: 'delete' } },
+        requestId(),
+      )
+      n.deleted = true
+    }
+    await unlink(n)
     forget(n)
-    notes.delete(n.key)
-    if (current === n) current = ordered()[0] || draft()
+    watch()
   } catch (error) {
-    n.error = 'Could not remove note. ' + error.message
+    n.error =
+      (n.deleted
+        ? 'Deleted in Tlon. Could not remove the Jot link. '
+        : 'Could not delete note. ') + error.message
+    if (n.deleted) schedule()
   } finally {
     n.busy = false
     render()
   }
 }
 
-function schedule() {
+async function unlink(n) {
+  await write(n, null)
+  notes.delete(n.key)
+  if (current === n) {
+    current = card || mobile.matches ? draft() : ordered()[0] || draft()
+    if (n.ref) main.classList.remove('editing')
+  }
+}
+
+function schedule(response) {
+  if (response?.update?.noteUpdate?.type === 'note-deleted') {
+    for (const n of notes.values()) if (n.ref && isDeletion(response, n.ref)) n.deleted = true
+  }
   clearTimeout(refreshTimer)
   refreshTimer = setTimeout(sync, 120)
 }
@@ -428,33 +511,55 @@ function watch() {
     }
   })
 }
-async function readShared(n) {
+async function readShared(n, read) {
   const ref = n.ref
   const remote = n.remote
+  const stale = () =>
+    read !== lastRead ||
+    dirty(n) ||
+    n.ref !== ref ||
+    remote !== n.remote ||
+    notes.get(n.key) !== n
   try {
-    const note = await request(url(ref))
-    if (dirty(n) || n.ref !== ref || remote !== n.remote) return
-    if (remote && note.revision < remote.revision) return
-    if (!remote || note.title !== remote.title || note.bodyMd !== remote.bodyMd) {
-      n.text = full(note)
-      n.history = []
+    const note = n.deleted ? null : await fetchShared(ref)
+    if (stale()) return
+    if (note && !n.deleted) {
+      if (remote && note.revision < remote.revision) return
+      if (!remote || note.title !== remote.title || note.bodyMd !== remote.bodyMd) {
+        n.text = full(note)
+        n.history = []
+      }
+      n.remote = note
+      n.time = note.updatedAt * 1000
+      n.missing = false
+      n.error = ''
+      return
     }
-    n.remote = note
-    n.time = note.updatedAt * 1000
-    n.missing = false
-    n.error = ''
+    n.deleted = true
+    n.busy = true
+    render()
+    try {
+      await unlink(n)
+    } finally {
+      n.busy = false
+    }
   } catch (error) {
-    if (dirty(n) || n.ref !== ref) return
+    if (stale()) return
     n.missing = true
-    n.error = 'Cannot open the shared note. ' + error.message
-    if ([403, 404].includes(error.status)) {
+    n.error =
+      (n.deleted ? 'Could not remove the Jot link. ' : 'Cannot open the shared note. ') +
+      error.message
+    if (n.deleted || [403, 404].includes(error.status)) {
       n.text = ''
       n.history = []
       n.remote = null
     }
+    if (n.deleted && error.status === 409) schedule()
   }
 }
 async function sync() {
+  // Start quick entry without waiting for the notes list.
+  if (quick && ready && !lastRead) return
   const read = ++lastRead
   try {
     const before = new Map([...notes].map(([key, n]) => [key, n.token]))
@@ -478,7 +583,9 @@ async function sync() {
       }
       if (n.pending && !n.error) resume(n)
     }
-    await Promise.all([...notes.values()].filter((n) => n.ref && !dirty(n)).map(readShared))
+    await Promise.all(
+      [...notes.values()].filter((n) => n.ref && !dirty(n)).map((n) => readShared(n, read)),
+    )
     if (read !== lastRead) return
     if (!ready) {
       for (const cached of recover()) {
@@ -496,11 +603,14 @@ async function sync() {
             : draft()
         if (!saved && cached.token === 'new') n.key = cached.key
         notes.set(n.key, n)
+        if (quick && !current.text) current = n
         edit(n, cached.text, render)
       }
       ready = true
     }
     if (
+      !card &&
+      !quick &&
       !current.text &&
       !notes.has(current.key) &&
       document.activeElement !== editor &&
@@ -517,21 +627,36 @@ async function sync() {
   }
 }
 
-let sharing
+let sharing,
+  lookup = 0
 $('share').onclick = () => share(current)
 async function share(note) {
+  const turn = ++lookup
   sharing = note
   const exportOnly = !!(note.ref || note.error)
   $('share-title').textContent = exportOnly ? 'Share' : 'Share to Tlon'
   $('notebooks').hidden = exportOnly
   $('share-note').hidden = exportOnly
-  $('dest').replaceChildren(new Option('Choose a notebook', ''))
+  const dest = $('dest'),
+    finding = $('finding')
+  dest.disabled = true
+  dest.hidden = !exportOnly
+  const small = card || (mobile.matches && (innerWidth <= 335 || innerHeight <= 315))
+  $('notebooks').querySelector('p').textContent = small
+    ? 'Notebook readers will see this note and future edits. Changes sync both ways.'
+    : 'Everyone who can read this notebook will see your note and future edits. Changes in Tlon will appear here too.'
+  dest.replaceChildren(new Option(small ? 'Choose notebook' : 'Choose a notebook', ''))
+  finding.hidden = exportOnly
+  finding.classList.remove('waiting')
+  $('notebooks').setAttribute('aria-busy', String(!exportOnly))
   $('share-note').disabled = true
-  $('message').textContent = note.ref
-    ? 'Shared in ' + note.ref.label
-    : note.error || 'Looking for notebooks…'
+  $('message').textContent = note.ref ? 'Shared in ' + note.ref.label : note.error || ''
   picker.showModal()
   if (exportOnly) return
+  const active = () => picker.open && turn === lookup
+  const timer = setTimeout(() => {
+    if (active()) finding.classList.add('waiting')
+  }, 500)
   try {
     const [books, groups] = await Promise.all([
       request(api + '/notebooks'),
@@ -552,14 +677,21 @@ async function share(note) {
         return option
       }),
     )
-    if (!picker.open || sharing !== note) return
-    $('dest').append(...choices.filter(Boolean))
+    if (!active()) return
+    dest.append(...choices.filter(Boolean))
+    dest.disabled = !choices.some(Boolean)
     $('message').textContent = choices.some(Boolean)
       ? ''
       : 'Join a Tlon notebook with edit access to share here.'
   } catch (error) {
-    if (picker.open && sharing === note)
-      $('message').textContent = 'Unable to load notebooks. ' + error.message
+    if (active()) $('message').textContent = 'Unable to load notebooks. ' + error.message
+  } finally {
+    clearTimeout(timer)
+    if (active()) {
+      finding.hidden = true
+      dest.hidden = false
+      $('notebooks').setAttribute('aria-busy', 'false')
+    }
   }
 }
 $('dest').onchange = () => {
@@ -674,5 +806,76 @@ addEventListener('pagehide', () => {
 })
 addEventListener('pageshow', (event) => {
   if (event.persisted) sync()
+})
+
+quickTitle.onblur = () => {
+  if (!current.error) flush(current, render)
+}
+quickTitle.onkeydown = (event) => {
+  if (event.isComposing) return
+  if (event.key === 'Enter') {
+    event.preventDefault()
+    if (!current.text.includes('\n'))
+      record(current.text + '\n', current.text.length + 1, event)
+    editor.focus()
+    getSelection().collapse(editor, 0)
+  } else editor.onkeydown(event)
+}
+quickTitle.oninput = (event) => {
+  const value = quickTitle.value
+  const body = editor.textContent
+  const hasBody = current.text.includes('\n')
+  record(value + (hasBody ? '\n' + body : ''), quickTitle.selectionStart, event)
+  // Pasting several lines into the title moves the remaining lines to the body.
+  if (value.includes('\n')) {
+    editor.focus()
+    highlight(editorText(current.text), split(value).body.length)
+  }
+}
+function sizeEditor() {
+  const wasQuick = quick
+  const inTitle = document.activeElement === quickTitle
+  const selection = getSelection()
+  const position = inTitle
+    ? quickTitle.selectionStart
+    : document.activeElement === editor && editor.contains(selection.focusNode)
+      ? offset(selection.focusNode, selection.focusOffset) +
+        (quick ? quickTitle.value.length + 1 : 0)
+      : null
+  quick = compact.matches
+  if (quick && !wasQuick && !main.classList.contains('editing') && position == null)
+    current = draft()
+  if (
+    !quick &&
+    wasQuick &&
+    (current.text || document.activeElement === editor || document.activeElement === quickTitle)
+  )
+    main.classList.add('editing')
+  document.body.classList.toggle('compact', quick)
+  quickTitle.hidden = !quick
+  editor.setAttribute('aria-placeholder', quick ? 'Start writing…' : 'New note…')
+  editor.setAttribute('aria-label', quick ? 'Note body' : 'Note editor')
+  if (wasQuick !== quick) {
+    const first = current.text.split('\n', 1)[0].length
+    const focusTitle = quick && position != null && position <= first
+    if (inTitle && !quick) editor.focus()
+    highlight(
+      editorText(current.text),
+      position == null || focusTitle
+        ? null
+        : Math.min(position, current.text.length) - (quick ? first + 1 : 0),
+    )
+    render()
+    if (focusTitle) {
+      quickTitle.focus()
+      quickTitle.setSelectionRange(position, position)
+    }
+  } else render()
+}
+if (quick && !recover().length) ready = true
+sizeEditor()
+compact.addEventListener('change', () => {
+  sizeEditor()
+  if (!quick && !lastRead) sync()
 })
 sync()

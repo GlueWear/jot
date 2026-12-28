@@ -22,6 +22,15 @@ async function run() {
     const records = {},
       faults = [],
       actions = []
+    const deletion = {
+      type: 'update',
+      host: '~zod',
+      flagName: 'pad',
+      update: { type: 'note-update', noteUpdate: { type: 'note-deleted', id: 3 } },
+    }
+    let unconfirmed = false,
+      slow = false,
+      inaccessible = false
     let note,
       reject = false
     ctx.on('page', (page) => {
@@ -48,7 +57,10 @@ async function run() {
           contentType: 'text/html',
           body: `
         <style>.window-body iframe{color-scheme:normal}.placed iframe{color-scheme:inherit}</style>
-        <div class="window-body"><iframe src="/apps/jot/index.html"></iframe></div>
+        <div class="window">
+          <div class="window-body"><iframe src="/apps/jot/index.html" width="720" height="345"></iframe></div>
+          <div class="grip">Resize</div>
+        </div>
         <div class="placed"><iframe src="/apps/jot/card.html"></iframe></div>`,
         })
       if (p === '/session.js')
@@ -69,12 +81,16 @@ async function run() {
         return json({
           group: { meta: { title: 'Garden' }, channels: { ['notes/' + flag]: {} } },
         })
+      if (p === api + '/notebooks' && slow)
+        await new Promise((resolve) => setTimeout(resolve, 950))
       if (p === api + '/notebooks')
         return json([
           { host: '~zod', flagName: 'pad', notebook: { title: 'Plans', rootFolderId: 2 } },
         ])
       if (p === dest + '/members') return json([{ ship: '~zod', role: 'owner' }])
-      if (p === dest + '/notes/3') return json(note)
+      if (p === dest + '/notes/3') return note ? json(note) : route.fulfill({ status: 404 })
+      if (p === dest + '/notes')
+        return inaccessible ? route.fulfill({ status: 403 }) : json(note ? [note] : [])
       if (p === api) {
         const { action, requestId } = req.postDataJSON()
         assert.equal(action.flag, flag)
@@ -94,6 +110,13 @@ async function run() {
         } else {
           assert.equal(a.id, 3)
           const patch = a.action
+          if (patch.type === 'delete') {
+            if (unconfirmed) return json({ body: { type: 'no-change' } })
+            assert.equal(a.type, 'note')
+            assert.match(requestId, /^0v/)
+            note = undefined
+            return json({ body: { type: 'ok', response: deletion } })
+          }
           if (patch.type === 'rename') note.title = patch.title
           else {
             if (note.revision !== patch.expectedRevision)
@@ -130,18 +153,179 @@ async function run() {
         sheet,
       )
     }
+    const windowFrame = desktop.locator('.window-body iframe')
+    const windowApp = desktop.frameLocator('.window-body iframe')
+    const windowEditor = windowApp.locator('#editor')
+    const windowTitle = windowApp.locator('#quick-title')
+    async function resizeWindow(width, height) {
+      await desktop.locator('.grip').click()
+      await windowFrame.evaluate(
+        (el, [w, h]) => {
+          el.width = w
+          el.height = h
+        },
+        [width, height],
+      )
+    }
+    await windowApp.locator('#editor[contenteditable="plaintext-only"]').waitFor()
+    await windowEditor.fill('Project log\nBring supplies')
+    await windowEditor.evaluate((el) => getSelection().collapse(el.lastChild, 5))
+    await resizeWindow(420, 350)
+    await windowApp.locator('#back').waitFor()
+    await resizeWindow(318, 182)
+    await windowTitle.waitFor()
+    assert.equal(await windowTitle.inputValue(), 'Project log')
+    await desktop.keyboard.type(' more')
+    assert.equal(await windowEditor.textContent(), 'Bring more supplies')
+    await windowTitle.focus()
+    await windowTitle.evaluate((el) => el.setSelectionRange(7, 7))
+    await resizeWindow(735, 350)
+    await windowTitle.waitFor({ state: 'hidden' })
+    await desktop.keyboard.type(' work')
+    assert.equal(await windowEditor.textContent(), 'Project work log\nBring more supplies')
+    await resizeWindow(318, 320)
+    await windowApp.locator('#back').click()
+    await windowApp.locator('#search').waitFor()
+    await resizeWindow(318, 182)
+    await windowTitle.waitFor()
+    assert.equal(await windowTitle.inputValue(), '')
+    assert.equal(await windowEditor.textContent(), '')
+    await desktop.waitForTimeout(450)
+    assert.equal(Object.keys(records).length, 1)
+    assert.equal(Object.values(records)[0][1].text, 'Project work log\nBring more supplies')
+    await windowTitle.fill('New draft')
+    await windowTitle.press('Enter')
+    await resizeWindow(720, 350)
+    await windowTitle.waitFor({ state: 'hidden' })
+    await desktop.keyboard.type('First line')
+    assert.equal(await windowEditor.textContent(), 'New draft\nFirst line')
+    await desktop.waitForTimeout(450)
+    assert.equal(Object.keys(records).length, 2)
     await desktop.close()
+    for (const key of Object.keys(records)) delete records[key]
     const app = await ctx.newPage()
     await app.goto('/apps/jot/index.html')
     await app.waitForSelector('#editor[contenteditable="plaintext-only"]')
     const card = await ctx.newPage()
     await card.setViewportSize({ width: 172, height: 172 })
     await card.goto('/apps/jot/card.html')
-    await card.fill('#quick', 'Groceries\nBread and oranges')
+    const capture = async (name) => {
+      if (process.env.JOT_PREVIEW)
+        await card.screenshot({
+          path: process.env.JOT_PREVIEW.replace('.png', '-' + name + '.png'),
+        })
+    }
+    const field = card.locator('#editor[contenteditable="true"]')
+    await field.waitFor()
+    assert.equal(await card.locator('header a').count(), 0)
+    const quickTitle = card.getByPlaceholder('Title')
+    assert.equal(await field.getAttribute('aria-placeholder'), 'Start writing…')
+    await capture('quick')
+    await field.click()
+    await card.keyboard.type('No title yet')
+    assert.equal(await quickTitle.inputValue(), '')
+    await card.keyboard.press('Enter')
+    await card.keyboard.type('Second line')
     await card.click('#add')
-    await card.waitForFunction(() => !document.querySelector('#quick').value)
-    await card.fill('#quick', 'Saturday morning\n\nBring the blue blanket.')
+    await quickTitle.fill('Groceries')
+    await field.click()
+    await card.keyboard.type('Bread and oranges')
+    assert.equal(await quickTitle.inputValue(), 'Groceries')
+    assert.equal(await field.textContent(), 'Bread and oranges')
+    await card.click('#add')
+    await card.keyboard.type('Saturday morning')
+    await card.keyboard.press('Enter')
+    await card.keyboard.press('Enter')
+    await card.keyboard.type('Bring the blue blanket.')
     await card.waitForTimeout(490)
+    await capture('tiny')
+    await card.setViewportSize({ width: 264, height: 172 })
+    await quickTitle.waitFor()
+    assert.equal(await quickTitle.inputValue(), 'Saturday morning')
+    await card.setViewportSize({ width: 172, height: 264 })
+    await card.click('#back')
+    const bodyOnly = card.locator('.note').filter({ hasText: 'No title yet' })
+    assert.equal(await bodyOnly.locator('b').textContent(), 'No title yet')
+    assert.equal(await bodyOnly.locator('span').textContent(), 'Second line')
+    await capture('narrow')
+    await bodyOnly.click()
+    assert.equal(await field.textContent(), '\nNo title yet\nSecond line')
+    for (const id of ['back', 'undo', 'share', 'remove', 'editor-add']) {
+      const { x, width } = await card.locator('#' + id).boundingBox()
+      assert.ok(x >= 0 && x + width <= 172 && width >= 32, id)
+    }
+    await capture('narrow-edit')
+    await card.click('#share')
+    await card.waitForSelector('#dest:enabled')
+    await capture('narrow-share')
+    assert.ok(
+      await card.locator('#picker').evaluate((el) => el.scrollHeight <= el.clientHeight),
+    )
+    await card.click('#cancel')
+    await card.click('#remove')
+    await capture('narrow-delete')
+    assert.ok(
+      await card.locator('#confirmation').evaluate((el) => el.scrollHeight <= el.clientHeight),
+    )
+    await card.click('#confirmation button[value=cancel]')
+    await card.click('#back')
+    for (const [width, height] of [
+      [172, 356],
+      [264, 264],
+      [264, 356],
+    ]) {
+      await card.setViewportSize({ width, height })
+      await card.locator('#search').waitFor()
+      await card.locator('#add').waitFor()
+    }
+    await capture('medium')
+    await card.click('#add')
+    await card.keyboard.type('Draft')
+    await card.setViewportSize({ width: 172, height: 172 })
+    await quickTitle.waitFor()
+    await card.keyboard.type(' title')
+    assert.equal(await quickTitle.inputValue(), 'Draft title')
+    await card.keyboard.press('Enter')
+    await card.keyboard.type('**Bold**')
+    assert.equal(await field.locator('b').textContent(), '**Bold**')
+    await card.setViewportSize({ width: 264, height: 264 })
+    await card.locator('#back').waitFor()
+    await card.keyboard.type(' body')
+    assert.equal(await field.textContent(), 'Draft title\n**Bold** body')
+    await card.click('#back')
+    await card.getByText('Groceries', { exact: true }).click()
+    assert.equal(await field.textContent(), 'Groceries\nBread and oranges')
+    await card.setViewportSize({ width: 172, height: 172 })
+    await quickTitle.waitFor()
+    assert.equal(await quickTitle.inputValue(), 'Groceries')
+    assert.equal(await field.textContent(), 'Bread and oranges')
+    await card.setViewportSize({ width: 356, height: 356 })
+    await card.click('#back')
+    await card.fill('#search', 'Saturday')
+    await card.locator('.note').click()
+    assert.equal(await field.textContent(), 'Saturday morning\n\nBring the blue blanket.')
+    await card.keyboard.press('End')
+    await card.keyboard.type('!')
+    await card.click('#undo')
+    assert.equal(await field.textContent(), 'Saturday morning\n\nBring the blue blanket.')
+    await card.click('#share')
+    await card.click('#cancel')
+    await card.click('#back')
+    await card.fill('#search', '')
+    await capture('large')
+    await card.setViewportSize({ width: 172, height: 264 })
+    await card.reload()
+    await card.locator('#search').waitFor()
+    await card.locator('.note').first().click()
+    await card.click('#editor-add')
+    assert.equal(await field.textContent(), '')
+    await card.setViewportSize({ width: 172, height: 172 })
+    await quickTitle.waitFor()
+    await quickTitle.fill('Pasted title\n**First line**\nSecond line')
+    assert.equal(await quickTitle.inputValue(), 'Pasted title')
+    assert.equal(await field.textContent(), '**First line**\nSecond line')
+    await card.waitForTimeout(480)
+    await card.close()
     const notify = () =>
       app.evaluate(() =>
         window.events.onmessage({
@@ -171,6 +355,17 @@ async function run() {
       assert.equal(actions.length, count)
       assert.ok(await app.isHidden('#picker'))
     }
+    slow = true
+    await app.click('#share')
+    await app.waitForSelector('#finding.waiting .busy')
+    assert.ok(await app.isDisabled('#dest'))
+    assert.ok(await app.isEnabled('#export'))
+    if (process.env.JOT_PREVIEW)
+      await app.screenshot({ path: process.env.JOT_PREVIEW.replace('.png', '-busy.png') })
+    await app.waitForSelector('#dest:enabled')
+    assert.ok(await app.isHidden('#finding'))
+    await app.click('#cancel')
+    slow = false
     await checkExport('Saturday morning.md')
     const heading = app.locator('#editor strong')
     assert.equal(await heading.textContent(), 'Saturday morning')
@@ -220,8 +415,11 @@ async function run() {
     assert.equal(await app.textContent('#editor'), 'Shopping\nFrom Tlon')
     assert.equal(actions.filter((a) => a.type === 'create-note').length, 1)
     await app.click('#remove')
-    assert.equal(await app.textContent('#confirm'), 'Remove from Jot')
-    assert.match(await app.textContent('#consequence'), /stay in Tlon/)
+    assert.equal(await app.textContent('#confirm'), 'Delete everywhere')
+    assert.match(
+      await app.textContent('#consequence'),
+      /from Jot and the Tlon notebook .*Garden \/ Plans.*for everyone/,
+    )
     await app.click('#confirmation button[value=cancel]')
     note.revision++
     note.bodyMd = 'Other editor'
@@ -380,7 +578,6 @@ async function run() {
     await app.keyboard.press('Delete')
     assert.equal(await app.textContent('#editor'), 'Typing\nA**abc**')
     await app.close()
-    await card.close()
     for (const key of Object.keys(records)) delete records[key]
     const fixtures = [
       ['Weekend field notes', '## Saturday morning'],
@@ -482,9 +679,12 @@ async function run() {
     assert.equal(note.title, 'Groceries')
     assert.ok(!records[0][1].ref)
     await swipe('Groceries')
-    assert.equal(await phone.innerText('#row-remove'), 'Remove')
+    assert.equal(await phone.innerText('#row-remove'), 'Delete')
     await tapAction('#row-remove')
-    assert.match(await phone.innerText('#consequence'), /stay in Tlon/)
+    assert.match(
+      await phone.innerText('#consequence'),
+      /from Jot and the Tlon notebook .*Garden \/ Plans.*for everyone/,
+    )
     await phone.click('#confirmation button[value=cancel]')
     await row('Weekend field notes').click()
     for (const id of ['back', 'share', 'undo', 'remove']) {
@@ -505,9 +705,87 @@ async function run() {
     await phone.waitForFunction(() => document.querySelector('#list').scrollTop > 0)
     assert.ok(await tray.isHidden())
     await phone.close()
+    const linked = records[1]
+    const shared = structuredClone(note)
+    const page = await ctx.newPage()
+    await page.goto('/apps/jot/index.html')
+    await page.locator('.note').filter({ hasText: 'Groceries' }).click()
+    reject = true
+    await page.click('#remove')
+    await page.click('#confirm')
+    await page.waitForFunction(() =>
+      document.querySelector('#status').textContent.includes('not-authorized'),
+    )
+    assert.ok(records[1] && note)
+    reject = false
+    unconfirmed = true
+    await page.click('#remove')
+    await page.click('#confirm')
+    await page.waitForFunction(() =>
+      document.querySelector('#status').textContent.includes('did not confirm'),
+    )
+    assert.ok(records[1] && note)
+    unconfirmed = false
+    await page.click('#remove')
+    await page.click('#confirm')
+    await page.waitForSelector('#shared', { state: 'hidden' })
+    assert.ok(!note && !records[1])
+    records[1] = linked
+    note = shared
+    await page.reload()
+    await page.locator('.note').filter({ hasText: 'Groceries' }).click()
+    const previous = actions.length
+    inaccessible = true
+    note = undefined
+    await page.evaluate(
+      (json) =>
+        window.events.onmessage({
+          data: JSON.stringify({ response: 'diff', json }),
+          lastEventId: '3',
+        }),
+      deletion,
+    )
+    await page.waitForSelector('#shared', { state: 'hidden' })
+    assert.ok(!records[1])
+    assert.equal(actions.length, previous)
+    records[1] = linked
+    await page.reload()
+    await page.getByText('Unavailable').waitFor()
+    assert.ok(records[1])
+    inaccessible = false
+    await page.reload()
+    await page.waitForSelector('#editor[contenteditable="plaintext-only"]')
+    assert.equal(await page.getByText('Unavailable').count(), 0)
+    assert.ok(!records[1])
+    records[1] = linked
+    note = shared
+    await page.reload()
+    await page.locator('.note').filter({ hasText: 'Groceries' }).click()
+    reject = true
+    await page.fill('#editor', 'Groceries\nUnsaved changes')
+    await page.waitForFunction(() =>
+      document.querySelector('#status').textContent.includes('Could not save'),
+    )
+    note = undefined
+    await page.evaluate(
+      (json) =>
+        window.events.onmessage({
+          data: JSON.stringify({ response: 'diff', json }),
+          lastEventId: '4',
+        }),
+      deletion,
+    )
+    await page.waitForResponse((r) => r.url().endsWith('/apps/jot/data'))
+    await page.getByText('Keep private copy').click()
+    await page.waitForFunction(() => document.querySelector('#shared').hidden)
+    assert.equal(await page.textContent('#editor'), 'Groceries\nUnsaved changes')
+    await page.waitForTimeout(500)
+    assert.ok(Object.values(records).some(([, n]) => n.text === 'Groceries\nUnsaved changes'))
+    assert.ok(!records[1])
+    await page.close()
     assert.deepEqual(faults, [])
     console.log(
-      'PASS mobile toolbar, swipe to share/export/delete, vertical scroll, live Markdown, checkbox, links, Starscape theme, Markdown export, title, multiline paste, delete dialog, card, search, undo, Tlon linking, update, incoming edit, reload, conflict, private recovery, mobile, rejected share',
+      'PASS window resize, cursor preservation, two-way delete, access failure, notebook loading, responsive cards, mobile toolbar, swipe to share/export/delete, vertical scroll, live Markdown, checkbox, links, Starscape theme, Markdown export, title, multiline paste, delete dialog, card, search, undo, Tlon linking, update, incoming edit, reload, conflict, private recovery, mobile, rejected share',
     )
   } finally {
     await browser.close()

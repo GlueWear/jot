@@ -15,6 +15,7 @@
       <aside>
         <header>
           <h1>Jot</h1>
+          <span id="quick-shared" hidden></span>
           <button id="add" title="New note" aria-label="New note">+</button>
         </header>
         <label class="search"
@@ -57,7 +58,16 @@
               <path id="trash-icon" d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7" />
             </svg>
           </button>
+          <button id="editor-add" title="New note" aria-label="New note">+</button>
         </nav>
+        <textarea
+          id="quick-title"
+          rows="1"
+          placeholder="Title"
+          aria-label="Title"
+          enterkeyhint="next"
+          hidden
+        ></textarea>
         <div
           id="editor"
           role="textbox"
@@ -85,11 +95,11 @@
     <dialog id="picker" aria-labelledby="share-title">
       <h2 id="share-title">Share to Tlon</h2>
       <div id="notebooks">
-        <p>
-          Everyone who can read this notebook will see your note and future edits. Changes in
-          Tlon will appear here too.
-        </p>
+        <p></p>
         <label>Notebook<select id="dest"></select></label>
+        <div id="finding" role="status" hidden>
+          <i class="busy" aria-hidden="true"></i>Finding notebooks…
+        </div>
       </div>
       <p id="message" role="status"></p>
       <footer>

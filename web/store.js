@@ -19,7 +19,7 @@ export const split = (text) => ({
   body: text.slice(text.indexOf('\n') < 0 ? text.length : text.indexOf('\n') + 1),
 })
 export const full = (note) => note.title + (note.bodyMd ? '\n' + note.bodyMd : '')
-export const url = (ref) => api + '/notebooks/' + ref.flag + '/notes/' + ref.id
+const url = (ref) => api + '/notebooks/' + ref.flag + '/notes/' + ref.id
 export async function request(path, payload) {
   const options =
     payload === undefined
@@ -44,6 +44,17 @@ export async function request(path, payload) {
     )
   if (response.status !== 204) return response.json()
 }
+export async function fetchShared(ref) {
+  try {
+    return await request(url(ref))
+  } catch (error) {
+    if (error.status !== 404) throw error
+    // A missing notebook can also give a 404. Only an accessible notebook can confirm absence.
+    const entries = await request(api + '/notebooks/' + ref.flag + '/notes')
+    if (entries.some((entry) => entry.id === ref.id)) throw error
+    return null
+  }
+}
 export async function write(n, value) {
   const next = uid()
   await request([data, n.key, n.token, next].join('/'), value)
@@ -63,12 +74,27 @@ export async function command(flag, action, requestId) {
     await new Promise((resolve) => setTimeout(resolve, 2000))
     result = await request(api + '/request/' + result.requestId)
   }
-  return extract(result.body)
+  const note = extract(result.body)
+  if (
+    action.type === 'note' &&
+    action.action.type === 'delete' &&
+    (result.body.type !== 'ok' || !isDeletion(result.body.response, { flag, id: action.id }))
+  )
+    throw Error('Tlon did not confirm deletion.')
+  return note
+}
+export function isDeletion(response, ref) {
+  const change = response?.update?.noteUpdate
+  return (
+    change?.type === 'note-deleted' &&
+    change.id === ref.id &&
+    response.host + '/' + response.flagName === ref.flag
+  )
 }
 export function extract(body) {
   if (body.type === 'error')
     throw Object.assign(new Error('Tlon reported ' + body.errorType + '.'), { rejected: true })
-  return body.response?.update.noteUpdate.note
+  return body.response?.update?.noteUpdate?.note
 }
 async function updateShared(n, text) {
   const { flag, id } = n.ref
@@ -88,7 +114,8 @@ async function updateShared(n, text) {
     n.remote = (await patch({ type: 'rename', title })) || n.remote
   }
 }
-const prefix = 'jot.' + ship + '.' + (byId('quick') ? 'card' : 'main') + '.'
+const prefix =
+  'jot.' + ship + '.' + (document.body.classList.contains('card') ? 'card' : 'main') + '.'
 export function edit(n, text, render) {
   n.text = text
   n.time = Date.now()

@@ -21,7 +21,7 @@ export function listen(flags, onChange, onError) {
       source.onerror = onError
       source.onmessage = (event) => {
         const msg = JSON.parse(event.data)
-        if (msg.response === 'diff') onChange()
+        if (msg.response === 'diff') onChange(msg.json)
         if (msg.err || msg.response === 'quit') onError()
         put([{ id: ++id, action: 'ack', 'event-id': Number(event.lastEventId) }]).catch(onError)
       }

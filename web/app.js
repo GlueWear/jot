@@ -134,20 +134,8 @@ mobile.addEventListener('change', () => {
   rows()
 })
 
-// Starscape handles dragging and scrolling over cards. Only render complete rows.
-let rowLimit = card ? 0 : Infinity
-if (card) {
-  new ResizeObserver(([{ contentRect }]) => {
-    const height = parseFloat(getComputedStyle(list).getPropertyValue('--row-height'))
-    const limit = Math.floor(contentRect.height / height)
-    if (limit === rowLimit) return
-    rowLimit = limit
-    rows()
-  }).observe(list)
-}
-
 function rows() {
-  if (quick || !rowLimit) {
+  if (quick) {
     closeActions()
     list.replaceChildren()
     return
@@ -156,7 +144,6 @@ function rows() {
   const entries = []
   const today = new Date().toDateString()
   for (const n of ordered()) {
-    if (entries.length === rowLimit) break
     if (n.token === 'new' && !n.text.trim()) continue
     if (!n.text.toLowerCase().includes(query)) continue
     const row = create('button', '')
@@ -297,8 +284,12 @@ function openNote(n) {
   main.classList.add('editing')
   render()
   editor.scrollTop = 0
+  // A new note is for writing. An existing one opens to read, and the caret goes
+  // where you next click, without a phone's keyboard in the way until then.
   if (quick && !n.text) quickTitle.focus()
-  else editor.focus()
+  else if (!n.text) editor.focus()
+  else if (document.activeElement === editor || document.activeElement === quickTitle)
+    document.activeElement.blur()
 }
 function change(value, caret = editorText(value).length) {
   notes.set(current.key, current)

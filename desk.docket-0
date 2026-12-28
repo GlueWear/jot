@@ -3,7 +3,7 @@
   info+'Private Markdown notes with a quick Starscape card and shared Tlon notebooks.'
   color+0xbb.8b64
   image+'/apps/jot/icon.svg'
-  version+[0 2 1]
+  version+[0 2 2]
   website+''
   license+'MIT'
   site+/apps/jot

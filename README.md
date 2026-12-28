@@ -23,7 +23,9 @@ and [Starscape](https://github.com/GlueWear/starscape) adds a quick-entry card.
 
 ## Write a note
 
-- Press **+** for a new note. Search matches titles and note text.
+- Press **+** for a new note, ready to type. Open a note to read it, then
+  click or tap where you want to type. On a phone the keyboard waits for
+  that tap. Search matches titles and note text.
 - Type Markdown to see headings, emphasis, links, lists, quotes and code in
   place. Move the cursor into formatted text to edit the markup.
 - Type `- [ ] Pack a camera` to create a task. Checking it changes the
@@ -38,9 +40,9 @@ and [Starscape](https://github.com/GlueWear/starscape) adds a quick-entry card.
   to begin. Return moves from the title to the body. Leave the title
   blank and the notes list uses the first line of text. Jot autosaves
   both fields as one Markdown note.
-- Starting at 2×3, cards show as many recent notes as fit. Search
-  checks every note, including older ones. Press **+** in the list or
-  editor to start another note.
+- Starting at 2×3, cards list your notes, newest first. Scroll the list
+  or an open note with the wheel, or a finger on a phone. Search checks
+  every note. Press **+** in the list or editor to start another note.
 
 ## Share or export
 

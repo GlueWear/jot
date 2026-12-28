@@ -305,6 +305,8 @@ async function run() {
     await card.fill('#search', 'Saturday')
     await card.locator('.note').click()
     assert.equal(await field.textContent(), 'Saturday morning\n\nBring the blue blanket.')
+    // an existing note opens to read; the caret goes where you click
+    await field.click()
     await card.keyboard.press('End')
     await card.keyboard.type('!')
     await card.click('#undo')
@@ -555,7 +557,7 @@ async function run() {
     const popup = app.waitForEvent('popup')
     await app.locator('#editor a').click()
     const target = await popup
-    assert.equal(target.url(), 'http://jot.test/map')
+    await target.waitForURL('http://jot.test/map')
     await target.close()
     await app.fill(
       '#editor',
@@ -600,31 +602,30 @@ async function run() {
     const recent = await ctx.newPage()
     await recent.setViewportSize({ width: 172, height: 264 })
     await recent.goto('/apps/jot/card.html')
-    for (const [width, height, count] of [
-      [172, 264, 3],
-      [172, 356, 5],
-      [264, 264, 3],
-      [264, 356, 5],
-      [356, 356, 3],
-      [356, 448, 4],
-      [540, 356, 3],
-      [632, 264, 2],
-      [172, 264, 3],
+    for (const [width, height] of [
+      [172, 264],
+      [172, 356],
+      [264, 264],
+      [264, 356],
+      [356, 356],
+      [356, 448],
+      [540, 356],
+      [632, 264],
+      [172, 264],
     ]) {
       await recent.setViewportSize({ width, height })
-      await recent.waitForFunction((count) => {
+      // every note is listed, newest first, and the list scrolls
+      await recent.waitForFunction(() => {
         const list = document.querySelector('#list')
-        const last = list?.lastElementChild
         return (
-          list?.querySelectorAll('.note').length === count &&
-          list.scrollHeight <= list.clientHeight &&
-          last.getBoundingClientRect().bottom <= list.getBoundingClientRect().bottom &&
-          getComputedStyle(list).overflowY === 'clip'
+          list?.querySelectorAll('.note').length === 20 &&
+          list.scrollHeight > list.clientHeight &&
+          getComputedStyle(list).overflowY === 'auto'
         )
-      }, count)
+      })
       assert.deepEqual(
-        await recent.locator('.note b').allTextContents(),
-        fixtures.slice(0, count).map(([name]) => name),
+        (await recent.locator('.note b').allTextContents()).slice(0, fixtures.length),
+        fixtures.map(([name]) => name),
       )
     }
     await recent.fill('#search', 'new prints')
@@ -834,7 +835,7 @@ async function run() {
     await page.close()
     assert.deepEqual(faults, [])
     console.log(
-      'PASS complete card rows, full-library search, window resize, cursor preservation, two-way delete, access failure, notebook loading, responsive cards, mobile toolbar, swipe to share/export/delete, vertical scroll, live Markdown, checkbox, links, Starscape theme, Markdown export, title, multiline paste, delete dialog, card, search, undo, Tlon linking, update, incoming edit, reload, conflict, private recovery, mobile, rejected share',
+      'PASS scrolling card list, full-library search, window resize, cursor preservation, two-way delete, access failure, notebook loading, responsive cards, mobile toolbar, swipe to share/export/delete, vertical scroll, live Markdown, checkbox, links, Starscape theme, Markdown export, title, multiline paste, delete dialog, card, search, undo, Tlon linking, update, incoming edit, reload, conflict, private recovery, mobile, rejected share',
     )
   } finally {
     await browser.close()

@@ -146,8 +146,19 @@ input {
   width: 100%;
 }
 #list {
+  --row-height: 62px;
   overflow: auto;
   scrollbar-width: thin;
+}
+.card #list {
+  flex: 1;
+  min-height: 0;
+  overflow: clip;
+  padding-bottom: 0;
+}
+.card #list .note {
+  height: var(--row-height);
+  margin-bottom: 0;
 }
 #list .note {
   display: block;
@@ -436,6 +447,7 @@ footer {
     height: 20px;
   }
   #list {
+    --row-height: 78px;
     overflow-x: hidden;
     padding-bottom: env(safe-area-inset-bottom);
   }
@@ -488,7 +500,7 @@ footer {
     align-content: center;
     row-gap: 0;
     align-items: baseline;
-    min-height: 78px;
+    min-height: var(--row-height);
     margin: 0;
     padding: 13px 20px;
     background: var(--sheet);
@@ -785,8 +797,14 @@ body:not(.compact) #quick-shared {
   body .entry::after {
     left: 12px;
   }
-  body #list .note {
-    min-height: 56px;
+  body #list {
+    --row-height: 56px;
+  }
+  .card .search {
+    margin-bottom: 2px;
+  }
+  body #list .note,
+  body #list .note[aria-current='true'] {
     padding: 7px 12px;
     font-size: 15px;
     column-gap: 6px;

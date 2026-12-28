@@ -278,6 +278,7 @@ async function run() {
       await card.locator('#search').waitFor()
       await card.locator('#add').waitFor()
     }
+    await card.waitForFunction(() => document.querySelector('#list').clientHeight === 280)
     await capture('medium')
     await card.click('#add')
     await card.keyboard.type('Draft')
@@ -596,6 +597,54 @@ async function run() {
       ]
     for (let i = 8; i < 20; i++)
       records[i] = ['initial', { text: 'Note ' + i, time: Date.now() - i * 86400000 }]
+    const recent = await ctx.newPage()
+    await recent.setViewportSize({ width: 172, height: 264 })
+    await recent.goto('/apps/jot/card.html')
+    for (const [width, height, count] of [
+      [172, 264, 3],
+      [172, 356, 5],
+      [264, 264, 3],
+      [264, 356, 5],
+      [356, 356, 3],
+      [356, 448, 4],
+      [540, 356, 3],
+      [632, 264, 2],
+      [172, 264, 3],
+    ]) {
+      await recent.setViewportSize({ width, height })
+      await recent.waitForFunction((count) => {
+        const list = document.querySelector('#list')
+        const last = list?.lastElementChild
+        return (
+          list?.querySelectorAll('.note').length === count &&
+          list.scrollHeight <= list.clientHeight &&
+          last.getBoundingClientRect().bottom <= list.getBoundingClientRect().bottom &&
+          getComputedStyle(list).overflowY === 'clip'
+        )
+      }, count)
+      assert.deepEqual(
+        await recent.locator('.note b').allTextContents(),
+        fixtures.slice(0, count).map(([name]) => name),
+      )
+    }
+    await recent.fill('#search', 'new prints')
+    await recent.locator('.note').getByText('Studio').click()
+    assert.equal(await recent.textContent('#editor'), 'Studio\nAsk about the new prints.')
+    await recent.click('#back')
+    const selected = recent.locator('.note[aria-current=true]')
+    await selected.waitFor()
+    assert.ok(
+      await selected.evaluate(
+        (row) =>
+          row.querySelector('b').getBoundingClientRect().bottom <=
+          row.querySelector('span').getBoundingClientRect().top,
+      ),
+    )
+    await recent.fill('#search', 'missing phrase')
+    await recent.getByText('No matching notes').waitFor()
+    await recent.fill('#search', '')
+    await recent.getByText('Weekend field notes', { exact: true }).waitFor()
+    await recent.close()
     const phone = await ctx.newPage()
     const cdp = await ctx.newCDPSession(phone)
     await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true })
@@ -785,7 +834,7 @@ async function run() {
     await page.close()
     assert.deepEqual(faults, [])
     console.log(
-      'PASS window resize, cursor preservation, two-way delete, access failure, notebook loading, responsive cards, mobile toolbar, swipe to share/export/delete, vertical scroll, live Markdown, checkbox, links, Starscape theme, Markdown export, title, multiline paste, delete dialog, card, search, undo, Tlon linking, update, incoming edit, reload, conflict, private recovery, mobile, rejected share',
+      'PASS complete card rows, full-library search, window resize, cursor preservation, two-way delete, access failure, notebook loading, responsive cards, mobile toolbar, swipe to share/export/delete, vertical scroll, live Markdown, checkbox, links, Starscape theme, Markdown export, title, multiline paste, delete dialog, card, search, undo, Tlon linking, update, incoming edit, reload, conflict, private recovery, mobile, rejected share',
     )
   } finally {
     await browser.close()

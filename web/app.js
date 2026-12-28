@@ -134,8 +134,20 @@ mobile.addEventListener('change', () => {
   rows()
 })
 
+// Starscape handles dragging and scrolling over cards. Only render complete rows.
+let rowLimit = card ? 0 : Infinity
+if (card) {
+  new ResizeObserver(([{ contentRect }]) => {
+    const height = parseFloat(getComputedStyle(list).getPropertyValue('--row-height'))
+    const limit = Math.floor(contentRect.height / height)
+    if (limit === rowLimit) return
+    rowLimit = limit
+    rows()
+  }).observe(list)
+}
+
 function rows() {
-  if (quick) {
+  if (quick || !rowLimit) {
     closeActions()
     list.replaceChildren()
     return
@@ -144,6 +156,7 @@ function rows() {
   const entries = []
   const today = new Date().toDateString()
   for (const n of ordered()) {
+    if (entries.length === rowLimit) break
     if (n.token === 'new' && !n.text.trim()) continue
     if (!n.text.toLowerCase().includes(query)) continue
     const row = create('button', '')

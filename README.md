@@ -38,8 +38,9 @@ and [Starscape](https://github.com/GlueWear/starscape) adds a quick-entry card.
   to begin. Return moves from the title to the body. Leave the title
   blank and the notes list uses the first line of text. Jot autosaves
   both fields as one Markdown note.
-- Starting at 2×3, taller cards show the notes list, search and editor.
-  Press **+** in the list or editor to start another note.
+- Starting at 2×3, cards show as many recent notes as fit. Search
+  checks every note, including older ones. Press **+** in the list or
+  editor to start another note.
 
 ## Share or export
 

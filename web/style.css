@@ -908,7 +908,7 @@ body:not(.compact) #quick-shared {
   }
   body nav button {
     flex: 1;
-    min-width: 0;
+    min-width: 30px;
   }
   body #shared {
     order: 1;
